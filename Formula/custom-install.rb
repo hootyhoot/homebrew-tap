@@ -6,7 +6,6 @@ class CustomInstall < Formula
   url "https://github.com/ihaveamac/custom-install.git",
       tag:      "v2.1",
       revision: "d12684d8bfbd793cd2e494f3a4ab3e8546b4a497"
-  version "2.1"
   license "MIT"
 
   depends_on "python@3.12"
@@ -26,19 +25,25 @@ class CustomInstall < Formula
     sha256 "15480639022a200953b7eb659bd76f79b87ae0a12656f595438cb6fc6a895f22"
   end
 
+  resource "save3ds_fuse" do
+    url "https://github.com/hootyhoot/homebrew-tap/releases/download/v1.0-binary/save3ds_fuse-darwin-universal.tar.gz"
+    sha256 "9ed671190ee31056427bdbc0211aeba285a23cb7011964af80f1817eb70fe0a9"
+  end
+
   def install
     # Create a virtualenv and install dependencies
     venv = virtualenv_create(libexec, "python3.12")
 
-    # Install Python dependencies into the virtualenv
-    venv.pip_install resources
+    # Install Python dependencies into the virtualenv (excluding save3ds_fuse binary)
+    venv.pip_install resources.reject { |r| r.name == "save3ds_fuse" }
 
     # Install the main script to libexec
     libexec.install "custominstall.py"
 
-    # Install the bin/darwin directory with platform-specific binaries
-    # The virtualenv already created libexec/bin, so we install darwin subdirectory into it
-    (libexec/"bin").install "bin/darwin"
+    # Extract and install the universal save3ds_fuse binary
+    resource("save3ds_fuse").stage do
+      (libexec/"bin/darwin").install "save3ds_fuse"
+    end
 
     # Create a wrapper script that invokes the script with the virtualenv's Python
     (bin/"custom-install").write <<~EOS
@@ -79,6 +84,6 @@ class CustomInstall < Formula
   end
 
   test do
-    assert_match "usage:", shell_output("#{bin}/custom-install --help 2>&1", 0)
+    assert_match "usage:", shell_output("#{bin}/custom-install --help 2>&1")
   end
 end
