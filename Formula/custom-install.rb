@@ -3,12 +3,12 @@ class CustomInstall < Formula
 
   desc "Install CIA files directly to Nintendo 3DS SD card"
   homepage "https://github.com/ihaveamac/custom-install"
-  url "https://github.com/ihaveamac/custom-install.git",
-      tag:      "v2.1",
-      revision: "d12684d8bfbd793cd2e494f3a4ab3e8546b4a497"
+  url "https://github.com/ihaveamac/custom-install/archive/refs/tags/v2.1.tar.gz"
+  sha256 "35477355c8981d7aa55ace60fc3e43e1f96f762d141cf8773eb22df1ce4c50f8"
   license "MIT"
 
-  depends_on "python@3.12"
+  depends_on "python@3.14"
+  depends_on "save3ds_fuse"
 
   resource "events" do
     url "https://files.pythonhosted.org/packages/f6/2b/b92ae30db60cb3c2043da3b72abf30158c92cc77922280b45e9edf36bbf8/Events-0.4.tar.gz"
@@ -16,74 +16,34 @@ class CustomInstall < Formula
   end
 
   resource "pycryptodomex" do
-    url "https://files.pythonhosted.org/packages/a3/33/1e5040f7c82bce5db00a4101c159339263069717b1155b4b8fa710d19721/pycryptodomex-3.10.4.tar.gz"
-    sha256 "acd3498a8ccf8ad20ce7daa5f7f5e6521465eeceb026f28a6adb0228dd9fcc6e"
+    url "https://files.pythonhosted.org/packages/c9/85/e24bf90972a30b0fcd16c73009add1d7d7cd9140c2498a68252028899e41/pycryptodomex-3.23.0.tar.gz"
+    sha256 "71909758f010c82bc99b0abf4ea12012c98962fbf0583c2164f8b84533c2e4da"
   end
 
   resource "pyctr" do
-    url "https://files.pythonhosted.org/packages/9b/bd/27f50caa85fd1a7ace26e8401b360baad3c18c6813b284978843740cf636/pyctr-0.6.0-py3-none-any.whl"
-    sha256 "15480639022a200953b7eb659bd76f79b87ae0a12656f595438cb6fc6a895f22"
-  end
-
-  resource "save3ds_fuse" do
-    url "https://github.com/hootyhoot/homebrew-tap/releases/download/v1.0-binary/save3ds_fuse-darwin-universal.tar.gz"
-    sha256 "9ed671190ee31056427bdbc0211aeba285a23cb7011964af80f1817eb70fe0a9"
+    url "https://files.pythonhosted.org/packages/f5/8e/e586fff15921fbc0f7f35750bfcc621c88f02790006fe29cb7b5155414e3/pyctr-0.6.0.tar.gz"
+    sha256 "d3994c72c21e2481c8dcbc074138ebe0cf9b9f5146f8642c72e1aadf85f18caf"
   end
 
   def install
-    # Create a virtualenv and install dependencies
-    venv = virtualenv_create(libexec, "python3.12")
+    venv = virtualenv_create(libexec, "python3.14")
+    venv.pip_install resources
 
-    # Install Python dependencies into the virtualenv (excluding save3ds_fuse binary)
-    venv.pip_install resources.reject { |r| r.name == "save3ds_fuse" }
-
-    # Install the main script to libexec
+    inreplace "custominstall.py",
+              "save3ds_fuse_path = join(script_dir, 'bin', platform, 'save3ds_fuse')",
+              "save3ds_fuse_path = '#{Formula["save3ds_fuse"].opt_bin}/save3ds_fuse'"
     libexec.install "custominstall.py"
-
-    # Extract and install the universal save3ds_fuse binary
-    resource("save3ds_fuse").stage do
-      (libexec/"bin/darwin").install "save3ds_fuse"
-    end
-
-    # Create a wrapper script that invokes the script with the virtualenv's Python
-    (bin/"custom-install").write <<~EOS
+    (bin/"custom-install").write <<~BASH
       #!/bin/bash
       exec "#{libexec}/bin/python3" "#{libexec}/custominstall.py" "$@"
-    EOS
-    chmod 0755, bin/"custom-install"
-  end
-
-  def caveats
-    <<~EOS
-      \033[1;31m╔════════════════════════════════════════════════════════════════╗
-      ║                         SETUP REQUIRED                         ║
-      ╚════════════════════════════════════════════════════════════════╝\033[0m
-
-      \033[1;33m1. Dump boot9.bin and movable.sed from your 3DS:\033[0m
-         Follow the guide at: \033[1;34mhttps://ihaveamac.github.io/dump.html\033[0m
-
-      \033[1;33m2. Install the finalization tool on your 3DS:\033[0m
-         Download the latest custom-install-finalize.3dsx from:
-         \033[1;34mhttps://github.com/ihaveamac/custom-install/releases\033[0m
-         Copy it to /3ds/ folder on your SD card
-
-      \033[1;32mUSAGE:\033[0m
-
-      custom-install requires the following arguments in order:
-        -b <boot9.bin>       Location of extracted boot9.bin
-        -m <movable.sed>     Location of extracted movable.sed
-        --sd <path>          Location of 3DS SD card root
-        <cia files...>       One or more .cia files to install
-
-      Example:
-        custom-install -b ~/boot9.bin -m ~/movable.sed --sd /Volumes/3DSSD game.cia
-
-      \033[1;33m⚠️  After succesfully installing a .cia, launch custom-install-finalize.3dsx
-      from the Homebrew Launcher on your 3DS to complete the installation and for it to show up on the home screen.\033[0m
-    EOS
+    BASH
   end
 
   test do
-    assert_match "usage:", shell_output("#{bin}/custom-install --help 2>&1")
+    assert_match "the following arguments are required:", shell_output("#{bin}/custom-install 2>&1", 2)
+
+    touch testpath/"boot9.bin"
+    output = shell_output("#{bin}/custom-install -b boot9.bin -m s1.sed --sd #{testpath}/tmp f1.cia f2.cia 2>&1", 1)
+    assert_match "BootromNotFoundError", output
   end
 end
